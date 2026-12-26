@@ -3,6 +3,7 @@
   "short_name": "이미지뷰어",
   "description": "다크 모드, 비교 슬라이더(줌 동기화), PNG/EXIF 메타데이터 뷰어 및 복사 지원",
   "start_url": "./index.html",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
