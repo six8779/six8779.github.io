@@ -3,9 +3,9 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.example.twa",
+      "package_name": "io.github.six8779.twa",
       "sha256_cert_fingerprints": [
-        "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        "72:D3:D0:B5:B7:89:2C:CE:C5:4D:C7:8D:B7:E4:DA:C3:49:0F:7F:88:51:FF:8A:64:04:13:A5:1E:F2:AE:8E:72"
       ]
     }
   }
