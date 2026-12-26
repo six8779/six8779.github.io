@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>모바일 이미지 뷰어</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+    .viewer-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      transform-origin: center center;
+      will-change: transform;
+    }
+    .compare-handle {
+      touch-action: none;
+      cursor: ew-resize;
+    }
+    .meta-scroll {
+      touch-action: pan-y;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col">
+
+  <!-- Header -->
+  <header class="h-12 px-3 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 backdrop-blur shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <h1 id="fileNameTitle" class="text-sm font-semibold truncate max-w-[180px]">이미지 뷰어</h1>
+      <button id="renameBtnHeader" title="이름 편집" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-xs">✏️</button>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="compareToggleBtn" title="비교 모드" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-200 dark:bg-slate-800 hover:bg-sky-500 hover:text-white transition">비교</button>
+      <button id="swapBtn" title="좌우 바꾸기" class="hidden px-2 py-1 rounded-lg text-xs font-medium bg-slate-200 dark:bg-slate-800">⇄</button>
+      <button id="themeToggleBtn" title="테마 전환" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-sm">🌙</button>
+    </div>
+  </header>
+
+  <!-- Main Viewer Area -->
+  <main id="viewerStage" class="relative flex-1 overflow-hidden bg-slate-200 dark:bg-slate-950 flex items-center justify-center">
+    <!-- Empty State -->
+    <div id="emptyState" class="text-center p-6 pointer-events-auto">
+      <div class="text-5xl mb-3">🖼️</div>
+      <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">이미지를 불러오거나 여기로 드래그하세요.<br/>2장 이상 열면 비교 슬라이드를 쓸 수 있어요.</p>
+      <button onclick="document.getElementById('fileInput').click()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-medium shadow">이미지 불러오기</button>
+    </div>
+
+    <!-- Single / Compare Container -->
+    <div id="imageLayer" class="hidden absolute inset-0 overflow-hidden">
+      <img id="imgA" class="viewer-img" alt="Image A" />
+      <div id="imgBWrap" class="hidden absolute inset-0 overflow-hidden" style="clip-path: inset(0 0 0 50%);">
+        <img id="imgB" class="viewer-img" alt="Image B" />
+      </div>
+
+      <!-- Slider Divider -->
+      <div id="sliderDivider" class="hidden absolute top-0 bottom-0 w-0.5 bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)] z-10" style="left: 50%;">
+        <div id="sliderHandle" class="compare-handle absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-sky-500 text-white flex items-center justify-center shadow-lg border-2 border-white text-xs font-bold">
+          ↔
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Zoom Controls -->
+    <div id="zoomControls" class="hidden fixed right-3 bottom-32 flex flex-col gap-1.5 z-20">
+      <button id="zoomInBtn" class="w-9 h-9 rounded-full bg-slate-900/80 text-white border border-slate-700 text-sm font-bold shadow">+</button>
+      <button id="zoomResetBtn" class="w-9 h-9 rounded-full bg-slate-900/80 text-white border border-slate-700 text-[10px] font-semibold shadow">100%</button>
+      <button id="zoomOutBtn" class="w-9 h-9 rounded-full bg-slate-900/80 text-white border border-slate-700 text-sm font-bold shadow">-</button>
+    </div>
+  </main>
+
+  <!-- Thumbnail Strip -->
+  <div id="thumbStrip" class="hidden h-14 px-2 py-1.5 bg-white/90 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0"></div>
+
+  <!-- Bottom Action Bar -->
+  <footer class="h-14 px-2 flex items-center justify-around bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0 z-20">
+    <button onclick="document.getElementById('fileInput').click()" class="flex flex-col items-center text-[11px] gap-0.5 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+      <span>📂</span><span>불러오기</span>
+    </button>
+    <button id="saveBtn" class="flex flex-col items-center text-[11px] gap-0.5 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+      <span>💾</span><span>저장</span>
+    </button>
+    <button id="renameBtn" class="flex flex-col items-center text-[11px] gap-0.5 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+      <span>✏️</span><span>이름 편집</span>
+    </button>
+    <button id="infoBtn" class="flex flex-col items-center text-[11px] gap-0.5 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+      <span>ℹ️</span><span>세부사항</span>
+    </button>
+  </footer>
+
+  <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+
+  <!-- Metadata Bottom Sheet -->
+  <div id="infoSheet" class="hidden fixed inset-0 z-40 bg-black/50 flex items-end justify-center">
+    <div class="w-full max-w-lg max-h-[82vh] bg-white dark:bg-slate-900 rounded-t-2xl border-t border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <span class="font-semibold text-sm">이미지 세부사항 & 메타데이터</span>
+        <div class="flex items-center gap-2">
+          <button id="copyAllMetaBtn" class="px-2.5 py-1 rounded-lg bg-sky-500 text-white text-xs font-medium">전체 복사</button>
+          <button id="closeInfoBtn" class="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs">닫기</button>
+        </div>
+      </div>
+      <div id="infoContent" class="meta-scroll p-4 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-900/90 text-white text-xs shadow-lg z-50 border border-slate-700"></div>
+
+  <script>
+    const state = {
+      images: [], // { id, name, file, url, width, height, size, type, path, meta: [] }
+      currentIdx: 0,
+      compareIdx: 1,
+      compareMode: false,
+      sliderPct: 50,
+      scale: 1,
+      tx: 0,
+      ty: 0,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = el('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.add('hidden'), 1800);
+    }
+
+    function gcd(a, b) {
+      return b === 0 ? a : gcd(b, a % b);
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    // PNG tEXt / iTXt / zTXt parser
+    async function parsePngMetadata(buffer) {
+      const view = new DataView(buffer);
+      const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+      for (let i = 0; i < 8; i++) {
+        if (buffer.byteLength < 8 || view.getUint8(i) !== sig[i]) return [];
+      }
+      const decoder = new TextDecoder('utf-8');
+      const items = [];
+      let offset = 8;
+      while (offset + 8 <= buffer.byteLength) {
+        const length = view.getUint32(offset, false);
+        const type = String.fromCharCode(
+          view.getUint8(offset + 4),
+          view.getUint8(offset + 5),
+          view.getUint8(offset + 6),
+          view.getUint8(offset + 7)
+        );
+        const dataStart = offset + 8;
+        const dataEnd = dataStart + length;
+        if (dataEnd > buffer.byteLength) break;
+
+        if (type === 'tEXt') {
+          const bytes = new Uint8Array(buffer, dataStart, length);
+          const nullIdx = bytes.indexOf(0);
+          if (nullIdx !== -1) {
+            const key = decoder.decode(bytes.slice(0, nullIdx));
+            const val = decoder.decode(bytes.slice(nullIdx + 1));
+            items.push({ key, value: val });
+          }
+        } else if (type === 'iTXt') {
+          const bytes = new Uint8Array(buffer, dataStart, length);
+          const nullIdx = bytes.indexOf(0);
+          if (nullIdx !== -1) {
+            const key = decoder.decode(bytes.slice(0, nullIdx));
+            let pos = nullIdx + 3; // skip comp flag & method
+            const langEnd = bytes.indexOf(0, pos);
+            pos = langEnd !== -1 ? langEnd + 1 : pos;
+            const transEnd = bytes.indexOf(0, pos);
+            pos = transEnd !== -1 ? transEnd + 1 : pos;
+            const val = decoder.decode(bytes.slice(pos));
+            items.push({ key, value: val });
+          }
+        } else if (type === 'zTXt') {
+          const bytes = new Uint8Array(buffer, dataStart, length);
+          const nullIdx = bytes.indexOf(0);
+          if (nullIdx !== -1 && typeof DecompressionStream !== 'undefined') {
+            const key = decoder.decode(bytes.slice(0, nullIdx));
+            const compressed = bytes.slice(nullIdx + 2);
+            try {
+              const ds = new DecompressionStream('deflate');
+              const writer = ds.writable.getWriter();
+              writer.write(compressed);
+              writer.close();
+              const res = await new Response(ds.readable).text();
+              items.push({ key, value: res });
+            } catch (e) {
+              items.push({ key, value: '(압축 해제 실패)' });
+            }
+          }
+        }
+        offset = dataEnd + 4;
+        if (type === 'IEND') break;
+      }
+      return items;
+    }
+
+    async function loadFiles(fileList) {
+      const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+      if (!files.length) return;
+      for (const file of files) {
+        const url = URL.createObjectURL(file);
+        const dims = await new Promise((resolve) => {
+          const im = new Image();
+          im.onload = () => resolve({ w: im.naturalWidth, h: im.naturalHeight });
+          im.onerror = () => resolve({ w: 0, h: 0 });
+          im.src = url;
+        });
+        let meta = [];
+        try {
+          if (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png')) {
+            const buf = await file.arrayBuffer();
+            meta = await parsePngMetadata(buf);
+          }
+        } catch (e) {}
+        state.images.push({
+          id: Math.random().toString(36).slice(2),
+          name: file.name,
+          file,
+          url,
+          width: dims.w,
+          height: dims.h,
+          size: file.size,
+          type: file.type || 'unknown',
+          path: file.webkitRelativePath || file.name,
+          meta,
+        });
+      }
+      if (state.images.length === files.length) {
+        state.currentIdx = 0;
+        state.compareIdx = Math.min(1, state.images.length - 1);
+      }
+      render();
+      showToast(`${files.length}장 불러옴`);
+    }
+
+    function applyTransform() {
+      const t = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+      el('imgA').style.transform = t;
+      el('imgB').style.transform = t;
+      el('zoomResetBtn').textContent = `${Math.round(state.scale * 100)}%`;
+    }
+
+    function resetTransform() {
+      state.scale = 1;
+      state.tx = 0;
+      state.ty = 0;
+      applyTransform();
+    }
+
+    function updateSlider() {
+      el('sliderDivider').style.left = `${state.sliderPct}%`;
+      el('imgBWrap').style.clipPath = `inset(0 0 0 ${state.sliderPct}%)`;
+    }
+
+    function render() {
+      const hasImages = state.images.length > 0;
+      el('emptyState').classList.toggle('hidden', hasImages);
+      el('imageLayer').classList.toggle('hidden', !hasImages);
+      el('zoomControls').classList.toggle('hidden', !hasImages);
+      el('thumbStrip').classList.toggle('hidden', !hasImages);
+
+      if (!hasImages) {
+        el('fileNameTitle').textContent = '이미지 뷰어';
+        return;
+      }
+
+      const cur = state.images[state.currentIdx];
+      el('fileNameTitle').textContent = cur.name;
+      el('imgA').src = cur.url;
+
+      const canCompare = state.compareMode && state.images.length >= 2;
+      el('imgBWrap').classList.toggle('hidden', !canCompare);
+      el('sliderDivider').classList.toggle('hidden', !canCompare);
+      el('swapBtn').classList.toggle('hidden', !canCompare);
+      el('compareToggleBtn').classList.toggle('bg-sky-500', canCompare);
+      el('compareToggleBtn').classList.toggle('text-white', canCompare);
+
+      if (canCompare) {
+        if (state.compareIdx === state.currentIdx) {
+          state.compareIdx = (state.currentIdx + 1) % state.images.length;
+        }
+        el('imgB').src = state.images[state.compareIdx].url;
+        updateSlider();
+      }
+
+      // Render thumbnails
+      const strip = el('thumbStrip');
+      strip.innerHTML = '';
+      state.images.forEach((img, idx) => {
+        const btn = document.createElement('button');
+        const active = idx === state.currentIdx || (canCompare && idx === state.compareIdx);
+        btn.className = `relative h-11 w-11 rounded-lg overflow-hidden shrink-0 border-2 ${active ? 'border-sky-500' : 'border-transparent'}`;
+        btn.innerHTML = `<img src="${img.url}" class="w-full h-full object-cover" />`;
+        if (canCompare && idx === state.compareIdx) {
+          btn.innerHTML += `<span class="absolute bottom-0 right-0 bg-sky-500 text-white text-[9px] px-1">B</span>`;
+        } else if (idx === state.currentIdx) {
+          btn.innerHTML += `<span class="absolute bottom-0 right-0 bg-slate-900/80 text-white text-[9px] px-1">A</span>`;
+        }
+        btn.onclick = () => {
+          if (canCompare && idx !== state.currentIdx) {
+            state.compareIdx = idx;
+          } else {
+            state.currentIdx = idx;
+          }
+          render();
+        };
+        strip.appendChild(btn);
+      });
+
+      applyTransform();
+    }
+
+    async function copyText(text, btn) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast('클립보드에 복사됨');
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = '복사됨 ✓';
+        setTimeout(() => (btn.textContent = prev), 1200);
+      }
+    }
+
+    function openInfoSheet() {
+      if (!state.images.length) return;
+      const img = state.images[state.currentIdx];
+      const g = img.width && img.height ? gcd(img.width, img.height) : 1;
+      const ratio = img.width && img.height ? `${img.width / g}:${img.height / g}` : '-';
+      const content = el('infoContent');
+      content.innerHTML = `
+        <div class="grid grid-cols-2 gap-2 p-3 rounded-xl bg-slate-100 dark:bg-slate-800/70">
+          <div><div class="text-slate-500">이름</div><div class="font-medium break-all">${img.name}</div></div>
+          <div><div class="text-slate-500">해상도</div><div class="font-medium">${img.width} × ${img.height} px</div></div>
+          <div><div class="text-slate-500">비율</div><div class="font-medium">${ratio}</div></div>
+          <div><div class="text-slate-500">용량</div><div class="font-medium">${formatBytes(img.size)}</div></div>
+          <div><div class="text-slate-500">형식</div><div class="font-medium">${img.type}</div></div>
+          <div><div class="text-slate-500">경로</div><div class="font-medium break-all">${img.path}</div></div>
+        </div>
+      `;
+
+      const metaSection = document.createElement('div');
+      metaSection.className = 'space-y-2';
+      if (img.meta.length === 0) {
+        metaSection.innerHTML = `<div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/50 text-slate-500">감지된 PNG 메타데이터(tEXt/iTXt/zTXt)가 없습니다.</div>`;
+      } else {
+        img.meta.forEach((m) => {
+          const card = document.createElement('div');
+          card.className = 'p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 space-y-1';
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between';
+          const keyEl = document.createElement('span');
+          keyEl.className = 'font-semibold text-sky-600 dark:text-sky-400';
+          keyEl.textContent = m.key;
+          const cpBtn = document.createElement('button');
+          cpBtn.className = 'px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-[11px]';
+          cpBtn.textContent = '복사';
+          cpBtn.onclick = () => copyText(m.value, cpBtn);
+          header.append(keyEl, cpBtn);
+          const valEl = document.createElement('pre');
+          valEl.className = 'whitespace-pre-wrap break-all max-h-40 overflow-y-auto text-[11px] text-slate-700 dark:text-slate-200';
+          valEl.textContent = m.value;
+          card.append(header, valEl);
+          metaSection.appendChild(card);
+        });
+      }
+      content.appendChild(metaSection);
+      el('infoSheet').classList.remove('hidden');
+    }
+
+    // Event bindings
+    el('fileInput').addEventListener('change', (e) => {
+      loadFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    el('viewerStage').addEventListener('dragover', (e) => e.preventDefault());
+    el('viewerStage').addEventListener('drop', (e) => {
+      e.preventDefault();
+      loadFiles(e.dataTransfer.files);
+    });
+
+    el('themeToggleBtn').addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      el('themeToggleBtn').textContent = isDark ? '🌙' : '☀️';
+    });
+
+    el('compareToggleBtn').addEventListener('click', () => {
+      if (state.images.length < 2) {
+        showToast('비교하려면 2장 이상 불러와야 해요');
+        return;
+      }
+      state.compareMode = !state.compareMode;
+      render();
+    });
+
+    el('swapBtn').addEventListener('click', () => {
+      const tmp = state.currentIdx;
+      state.currentIdx = state.compareIdx;
+      state.compareIdx = tmp;
+      render();
+    });
+
+    function doRename() {
+      if (!state.images.length) return;
+      const img = state.images[state.currentIdx];
+      const next = prompt('새 파일 이름을 입력하세요:', img.name);
+      if (next && next.trim()) {
+        img.name = next.trim();
+        render();
+        showToast('이름 변경됨');
+      }
+    }
+    el('renameBtn').addEventListener('click', doRename);
+    el('renameBtnHeader').addEventListener('click', doRename);
+
+    el('saveBtn').addEventListener('click', () => {
+      if (!state.images.length) return;
+      const img = state.images[state.currentIdx];
+      const a = document.createElement('a');
+      a.href = img.url;
+      a.download = img.name;
+      a.click();
+      showToast('저장 요청됨');
+    });
+
+    el('infoBtn').addEventListener('click', openInfoSheet);
+    el('closeInfoBtn').addEventListener('click', () => el('infoSheet').classList.add('hidden'));
+    el('infoSheet').addEventListener('click', (e) => {
+      if (e.target === el('infoSheet')) el('infoSheet').classList.add('hidden');
+    });
+    el('copyAllMetaBtn').addEventListener('click', (e) => {
+      if (!state.images.length) return;
+      const img = state.images[state.currentIdx];
+      const text = img.meta.map((m) => `[${m.key}]\n${m.value}`).join('\n\n') || `이름: ${img.name}\n해상도: ${img.width}x${img.height}\n용량: ${formatBytes(img.size)}`;
+      copyText(text, e.target);
+    });
+
+    el('zoomInBtn').addEventListener('click', () => {
+      state.scale = Math.min(8, state.scale * 1.25);
+      applyTransform();
+    });
+    el('zoomOutBtn').addEventListener('click', () => {
+      state.scale = Math.max(0.5, state.scale / 1.25);
+      applyTransform();
+    });
+    el('zoomResetBtn').addEventListener('click', resetTransform);
+
+    // Pointer / Touch Pan, Pinch Zoom & Slider Handle
+    let mode = null; // 'slider' | 'pan' | 'pinch'
+    let startX = 0, startY = 0, startTx = 0, startTy = 0;
+    let startDist = 0, startScale = 1;
+    const activePointers = new Map();
+
+    el('sliderHandle').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      mode = 'slider';
+      el('sliderHandle').setPointerCapture(e.pointerId);
+    });
+    el('sliderHandle').addEventListener('pointermove', (e) => {
+      if (mode !== 'slider') return;
+      const rect = el('viewerStage').getBoundingClientRect();
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      state.sliderPct = Math.max(0, Math.min(100, pct));
+      updateSlider();
+    });
+    el('sliderHandle').addEventListener('pointerup', () => (mode = null));
+
+    const stage = el('viewerStage');
+    stage.addEventListener('pointerdown', (e) => {
+      if (!state.images.length || e.target.closest('button')) return;
+      activePointers.set(e.pointerId, e);
+      if (activePointers.size === 1) {
+        mode = 'pan';
+        startX = e.clientX;
+        startY = e.clientY;
+        startTx = state.tx;
+        startTy = state.ty;
+      } else if (activePointers.size === 2) {
+        mode = 'pinch';
+        const pts = Array.from(activePointers.values());
+        startDist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
+        startScale = state.scale;
+      }
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, e);
+      if (mode === 'pan' && activePointers.size === 1) {
+        state.tx = startTx + (e.clientX - startX);
+        state.ty = startTy + (e.clientY - startY);
+        applyTransform();
+      } else if (mode === 'pinch' && activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
+        if (startDist > 0) {
+          state.scale = Math.max(0.5, Math.min(8, startScale * (dist / startDist)));
+          applyTransform();
+        }
+      }
+    });
+    const endPointer = (e) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) mode = null;
+    };
+    stage.addEventListener('pointerup', endPointer);
+    stage.addEventListener('pointercancel', endPointer);
+
+    stage.addEventListener('wheel', (e) => {
+      if (!state.images.length) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.9;
+      state.scale = Math.max(0.5, Math.min(8, state.scale * factor));
+      applyTransform();
+    }, { passive: false });
+
+    // Double tap zoom toggle
+    let lastTap = 0;
+    stage.addEventListener('click', (e) => {
+      if (!state.images.length || e.target.closest('button')) return;
+      const now = Date.now();
+      if (now - lastTap < 280) {
+        if (state.scale > 1.05) resetTransform();
+        else { state.scale = 2; applyTransform(); }
+      }
+      lastTap = now;
+    });
+
+    // Register Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

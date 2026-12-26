@@ -1,0 +1,22 @@
+{
+  "name": "모바일 이미지 뷰어",
+  "short_name": "이미지뷰어",
+  "description": "다크 모드, 비교 슬라이더(줌 동기화), PNG/EXIF 메타데이터 뷰어 및 복사 지원",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
